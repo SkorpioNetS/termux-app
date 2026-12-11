@@ -2,11 +2,13 @@ package com.termux.shared.terminal.io.extrakeys;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -163,6 +165,18 @@ public final class ExtraKeysView extends GridLayout {
      * {@link #DEFAULT_BUTTON_ACTIVE_BACKGROUND_COLOR}. */
     private int mButtonActiveBackgroundColor;
 
+    /** If keys are drawn as rounded, outlined keys instead of flat cells. Set by
+     * {@link #setRoundedKeyTheme(int, int, int, int, int, int, int)}. */
+    private boolean mRoundedKeys = false;
+    /** Fill color of a rounded key at rest. */
+    private int mKeyFillColor;
+    /** Outline color of a rounded key at rest. */
+    private int mKeyStrokeColor;
+    /** Fill color of a rounded key while it is pressed. */
+    private int mKeyPressedColor;
+    /** Fill color of a latched special key (CTRL, ALT, SHIFT, FN) while it is active. */
+    private int mKeyActiveFillColor;
+
     /** Defines whether text for the extra keys button should be all capitalized automatically. */
     private boolean mButtonTextAllCaps = true;
 
@@ -257,6 +271,60 @@ public final class ExtraKeysView extends GridLayout {
      * @param buttonBackgroundColor The value for {@link #mButtonBackgroundColor}.
      * @param buttonActiveBackgroundColor The value for {@link #mButtonActiveBackgroundColor}.
      */
+    /**
+     * Switch to rounded, outlined keys drawn in the given colors. Call {@link #reload(ExtraKeysInfo)}
+     * afterwards to rebuild the keys.
+     */
+    public void setRoundedKeyTheme(int barColor, int keyFillColor, int keyStrokeColor, int keyPressedColor,
+                                   int textColor, int activeTextColor, int activeFillColor) {
+        mRoundedKeys = true;
+        mKeyFillColor = keyFillColor;
+        mKeyStrokeColor = keyStrokeColor;
+        mKeyPressedColor = keyPressedColor;
+        mKeyActiveFillColor = activeFillColor;
+        mButtonTextColor = textColor;
+        mButtonActiveTextColor = activeTextColor;
+        mButtonBackgroundColor = keyFillColor;
+        mButtonActiveBackgroundColor = keyPressedColor;
+        int pad = dpToPx(3);
+        setPadding(pad, pad, pad, pad);
+        setBackgroundColor(barColor);
+    }
+
+    /** Called by {@link SpecialButtonState} when a special key is latched or released. */
+    public void onSpecialButtonActiveChanged(Button button, boolean active) {
+        if (mRoundedKeys) setKeyBackground(button, false, active);
+    }
+
+    private int dpToPx(float dp) {
+        return (int) (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, getResources().getDisplayMetrics()) + 0.5f);
+    }
+
+    /** Whether the key is a special key (CTRL, ALT...) that is currently latched. */
+    private boolean isKeyActive(ExtraKeyButton buttonInfo) {
+        if (!isSpecialButton(buttonInfo)) return false;
+        SpecialButtonState state = mSpecialButtons.get(SpecialButton.valueOf(buttonInfo.getKey()));
+        return state != null && state.isActive;
+    }
+
+    /**
+     * Paint a key's background. Without the rounded theme this does exactly what upstream did:
+     * a flat {@link #mButtonActiveBackgroundColor} while pressed, else {@link #mButtonBackgroundColor}.
+     */
+    private void setKeyBackground(View view, boolean pressed, boolean active) {
+        if (!mRoundedKeys) {
+            view.setBackgroundColor(pressed ? mButtonActiveBackgroundColor : mButtonBackgroundColor);
+            return;
+        }
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setShape(GradientDrawable.RECTANGLE);
+        drawable.setCornerRadius(dpToPx(9));
+        drawable.setColor(active ? mKeyActiveFillColor : (pressed ? mKeyPressedColor : mKeyFillColor));
+        drawable.setStroke(dpToPx(1), active ? mKeyActiveFillColor : mKeyStrokeColor);
+        view.setBackgroundTintList(null);
+        view.setBackground(drawable);
+    }
+
     public void setButtonColors(int buttonTextColor, int buttonActiveTextColor, int buttonBackgroundColor, int buttonActiveBackgroundColor) {
         mButtonTextColor = buttonTextColor;
         mButtonActiveTextColor = buttonActiveTextColor;
@@ -392,6 +460,11 @@ public final class ExtraKeysView extends GridLayout {
                 button.setTextColor(mButtonTextColor);
                 button.setAllCaps(mButtonTextAllCaps);
                 button.setPadding(0, 0, 0, 0);
+                if (mRoundedKeys) {
+                    boolean active = isKeyActive(buttonInfo);
+                    button.setTextColor(active ? mButtonActiveTextColor : mButtonTextColor);
+                    setKeyBackground(button, false, active);
+                }
 
                 button.setOnClickListener(view -> {
                     performExtraKeyButtonHapticFeedback(view, buttonInfo, button);
@@ -401,7 +474,7 @@ public final class ExtraKeysView extends GridLayout {
                 button.setOnTouchListener((view, event) -> {
                     switch (event.getAction()) {
                         case MotionEvent.ACTION_DOWN:
-                            view.setBackgroundColor(mButtonActiveBackgroundColor);
+                            setKeyBackground(view, true, false);
                             // Start long press scheduled executors which will be stopped in next MotionEvent
                             startScheduledExecutors(view, buttonInfo, button);
                             return true;
@@ -411,23 +484,23 @@ public final class ExtraKeysView extends GridLayout {
                                 // Show popup on swipe up
                                 if (mPopupWindow == null && event.getY() < 0) {
                                     stopScheduledExecutors();
-                                    view.setBackgroundColor(mButtonBackgroundColor);
+                                    setKeyBackground(view, false, isKeyActive(buttonInfo));
                                     showPopup(view, buttonInfo.getPopup());
                                 }
                                 if (mPopupWindow != null && event.getY() > 0) {
-                                    view.setBackgroundColor(mButtonActiveBackgroundColor);
+                                    setKeyBackground(view, true, false);
                                     dismissPopup();
                                 }
                             }
                             return true;
 
                         case MotionEvent.ACTION_CANCEL:
-                            view.setBackgroundColor(mButtonBackgroundColor);
+                            setKeyBackground(view, false, isKeyActive(buttonInfo));
                             stopScheduledExecutors();
                             return true;
 
                         case MotionEvent.ACTION_UP:
-                            view.setBackgroundColor(mButtonBackgroundColor);
+                            setKeyBackground(view, false, isKeyActive(buttonInfo));
                             stopScheduledExecutors();
                             // If ACTION_UP up was not from a repetitive key or was with a key with a popup button
                             if (mLongPressCount == 0 || mPopupWindow != null) {
@@ -451,7 +524,8 @@ public final class ExtraKeysView extends GridLayout {
                 LayoutParams param = new GridLayout.LayoutParams();
                 param.width = 0;
                 param.height = 0;
-                param.setMargins(0, 0, 0, 0);
+                int margin = mRoundedKeys ? dpToPx(2) : 0;
+                param.setMargins(margin, margin, margin, margin);
                 param.columnSpec = GridLayout.spec(col, GridLayout.FILL, 1.f);
                 param.rowSpec = GridLayout.spec(row, GridLayout.FILL, 1.f);
                 button.setLayoutParams(param);
@@ -581,7 +655,7 @@ public final class ExtraKeysView extends GridLayout {
         button.setMinimumHeight(0);
         button.setWidth(width);
         button.setHeight(height);
-        button.setBackgroundColor(mButtonActiveBackgroundColor);
+        setKeyBackground(button, true, false);
         mPopupWindow = new PopupWindow(this);
         mPopupWindow.setWidth(LayoutParams.WRAP_CONTENT);
         mPopupWindow.setHeight(LayoutParams.WRAP_CONTENT);

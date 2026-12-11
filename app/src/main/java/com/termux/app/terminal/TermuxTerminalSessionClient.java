@@ -488,7 +488,9 @@ public class TermuxTerminalSessionClient extends TermuxTerminalSessionClientBase
         if (!mActivity.isVisible()) return;
         TerminalSession session = mActivity.getCurrentSession();
         if (session != null && session.getEmulator() != null) {
-            mActivity.getWindow().getDecorView().setBackgroundColor(session.getEmulator().mColors.mCurrentColors[TextStyle.COLOR_INDEX_BACKGROUND]);
+            int[] colors = session.getEmulator().mColors.mCurrentColors;
+            mActivity.getWindow().getDecorView().setBackgroundColor(colors[TextStyle.COLOR_INDEX_BACKGROUND]);
+            mActivity.updateTerminalToolbarTheme(colors[TextStyle.COLOR_INDEX_BACKGROUND], colors[TextStyle.COLOR_INDEX_FOREGROUND]);
         }
     }
 

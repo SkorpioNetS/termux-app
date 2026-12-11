@@ -31,7 +31,7 @@ android {
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
         versionCode 1002
-        versionName "0.118.3"
+        versionName "0.118.3+skorpio.1"
 
         if (appVersionName) versionName = appVersionName
         validateVersionName(versionName)
