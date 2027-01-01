@@ -15,6 +15,7 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -841,7 +842,8 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
                     restoreNewSessionButton.run();
                 };
             }
-            drawer.setBackgroundColor(theme.drawerBackground);
+            // Not setBackgroundColor(), since that would recolor the saved background too.
+            drawer.setBackground(new ColorDrawable(theme.drawerBackground));
             settingsButton.setColorFilter(theme.drawerText);
             sessionsList.setDivider(null);
             styleDrawerButton(keyboardButton, theme, false);

@@ -24,7 +24,7 @@ PY
 pal E2622B; open; snap 05-orange; drawer; snap 06-orange-drawer; $A shell input tap $((W-60)) 700; sleep 2
 props 'wallpaper-colors = subtle'; reload; snap 07-subtle; drawer; snap 08-subtle-drawer; $A shell input tap $((W-60)) 700; sleep 2
 props 'wallpaper-colors = off'; reload; snap 09-off; drawer; snap 10-off-drawer; $A shell input tap $((W-60)) 700; sleep 2
-props 'wallpaper-colors = banana'; reload; snap 11-invalid-is-bold
+props 'wallpaper-colors = banana'; reload; snap 11-invalid-is-bold; drawer; snap 11b-bold-again-drawer; $A shell input tap $((W-60)) 700; sleep 2
 $A shell "printf 'background=#FFFFFF\nforeground=#111111\ncursor=#111111\n' > $H/.termux/colors.properties; chmod 644 $H/.termux/colors.properties"; reload; snap 12-light; drawer; snap 13-light-drawer; $A shell input tap $((W-60)) 700; sleep 2
 $A shell rm $H/.termux/colors.properties; reload
 pal 3F8F4A; open; snap 14-green
