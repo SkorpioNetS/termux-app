@@ -101,6 +101,7 @@ public class MainActivity extends Activity {
         @Override public void onPageFinished(WebView v, String url) {
             Page p = (Page) v;
             ui.removeCallbacks(retry);
+            CookieManager.getInstance().flush();   // keeps the key even if the app is killed right now
             if (p.failed) { if (started) ui.postDelayed(retry, RETRY_MS); } else if (p == main) sendInsets();
             refresh();
         }
