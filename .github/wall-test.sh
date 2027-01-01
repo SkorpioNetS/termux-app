@@ -7,12 +7,12 @@ pal(){ $A shell "settings put secure theme_customization_overlay_packages '{\"an
 open(){ $A shell am start -W -n $P/.app.TermuxActivity; sleep 4; }
 snap(){ $A exec-out screencap -p > $O/$1.png; }
 W=$($A shell wm size | grep -oE '[0-9]+x' | tr -d x); 
-drawer(){ $A shell input swipe 3 900 $((W*7/10)) 900 400; sleep 2; }
+drawer(){ $A shell input swipe 25 900 $((W*7/10)) 900 400; sleep 2; }
 props(){ $A shell "mkdir -p $H/.termux; printf '%s\n' \"extra-keys = [['ESC','CTRL','ALT','TAB','HOME','END','PGUP','PGDN'],['/','-','|','~','UP','DOWN','LEFT','RIGHT']]\" '$1' > $H/.termux/termux.properties; U=\$(stat -c %U /data/data/$P); chown -R \$U:\$U $H/.termux; restorecon -R $H/.termux"; }
 reload(){ $A shell am broadcast -a $P.app.reload_style -p $P; sleep 3; }
 ses(){ $A shell dumpsys activity services $P/.app.TermuxService | grep -c ServiceRecord; }
 $A shell cmd overlay enable com.android.internal.systemui.navbar.threebutton; sleep 4
-open; sleep 30; snap 00-first
+open; for i in $(seq 60); do $A shell test -x /data/data/$P/files/usr/bin/bash && break; sleep 3; done; sleep 15; snap 00-first
 props ''; pal 1F7FB8; open; reload; snap 01-bold-blue; drawer; snap 02-bold-blue-drawer
 # second session from the drawer, then the list
 $A shell uiautomator dump /sdcard/u.xml; $A pull /sdcard/u.xml $O/u.xml
