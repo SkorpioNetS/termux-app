@@ -1,4 +1,6 @@
 name: AI Control app
+permissions:
+  contents: read
 on:
   push:
     branches: [ai-control-app]
@@ -12,11 +14,12 @@ jobs:
         with: {distribution: temurin, java-version: '17'}
       - name: Build and sign
         env:
-          SKORPIO_KEYSTORE_PASSPHRASE: ${{ secrets.SKORPIO_KEYSTORE_PASSPHRASE }}
+          SKORPIO_KEY_B64: ${{ secrets.SKORPIO_KEY_B64 }}
+          SKORPIO_KEYSTORE_PASSPHRASE: ${{ secrets.SKORPIO_KEY_PASS }}
         run: |
-          [ -n "$SKORPIO_KEYSTORE_PASSPHRASE" ] || { echo "::error::The SKORPIO_KEYSTORE_PASSPHRASE secret is missing"; exit 1; }
-          export SKORPIO_KEYSTORE_FILE=$RUNNER_TEMP/skorpio.jks
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in keystore.jks.enc -out "$SKORPIO_KEYSTORE_FILE" -pass env:SKORPIO_KEYSTORE_PASSPHRASE
+          [ -n "$SKORPIO_KEY_B64" ] && [ -n "$SKORPIO_KEYSTORE_PASSPHRASE" ] || { echo "::error::The SKORPIO_KEY_B64 or SKORPIO_KEY_PASS secret is missing"; exit 1; }
+          export SKORPIO_KEYSTORE_FILE=$RUNNER_TEMP/skorpio.p12
+          (umask 077; printf %s "$SKORPIO_KEY_B64" | base64 -d > "$SKORPIO_KEYSTORE_FILE"); unset SKORPIO_KEY_B64
           bash build.sh; rm -f "$SKORPIO_KEYSTORE_FILE"
       - uses: actions/upload-artifact@v4
         with: {name: ai-control, path: out/ai-control.apk}
