@@ -21,20 +21,19 @@ jobs:
 
       - name: Unlock the SkorpioNet signing key
         env:
-          SKORPIO_KEYSTORE_PASSPHRASE: ${{ secrets.SKORPIO_KEYSTORE_PASSPHRASE }}
+          SKORPIO_KEY_B64: ${{ secrets.SKORPIO_KEY_B64 }}
+          SKORPIO_KEY_PASS: ${{ secrets.SKORPIO_KEY_PASS }}
         run: |
-          if [ -z "$SKORPIO_KEYSTORE_PASSPHRASE" ]; then
-            echo "::error::The SKORPIO_KEYSTORE_PASSPHRASE secret is missing. Add it under Settings > Secrets and variables > Actions."
+          if [ -z "$SKORPIO_KEY_B64" ] || [ -z "$SKORPIO_KEY_PASS" ]; then
+            echo "::error::The SKORPIO_KEY_B64 or SKORPIO_KEY_PASS secret is missing. Add them under Settings > Secrets and variables > Actions."
             exit 1
           fi
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
-            -in skorpio-signing/keystore.jks.enc -out "$RUNNER_TEMP/skorpio.jks" \
-            -pass env:SKORPIO_KEYSTORE_PASSPHRASE
-          echo "SKORPIO_KEYSTORE_FILE=$RUNNER_TEMP/skorpio.jks" >> "$GITHUB_ENV"
+          (umask 077; printf %s "$SKORPIO_KEY_B64" | base64 -d > "$RUNNER_TEMP/skorpio.p12")
+          echo "SKORPIO_KEYSTORE_FILE=$RUNNER_TEMP/skorpio.p12" >> "$GITHUB_ENV"
 
       - name: Build APKs
         env:
-          SKORPIO_KEYSTORE_PASSPHRASE: ${{ secrets.SKORPIO_KEYSTORE_PASSPHRASE }}
+          SKORPIO_KEYSTORE_PASSPHRASE: ${{ secrets.SKORPIO_KEY_PASS }}
         run: |
           VERSION_NAME="$(grep -m 1 -E '\s+versionName "' app/build.gradle | sed -E 's/.*versionName "([^"]+)".*/\1/')"
           export TERMUX_APP_VERSION_NAME="$VERSION_NAME"
@@ -42,6 +41,9 @@ jobs:
           ./gradlew assembleDebug
           rm -f "$SKORPIO_KEYSTORE_FILE"
           ls -la app/build/outputs/apk/debug
+          for f in app/build/outputs/apk/debug/*.apk; do   # the right key, or nothing leaves this build
+            "$(ls -d "$ANDROID_HOME"/build-tools/3* | sort -V | tail -1)/apksigner" verify --print-certs "$f" | grep -q 'SHA-256 digest: 177780b476760081fd5519402a055bf3c2be248af859e4620ab64fffa6e5187e' || { echo "::error::$f isn't signed with the SkorpioNet key"; exit 1; }
+          done; echo "All APKs are signed with the SkorpioNet key"
 
       - name: Upload the phone APK (arm64-v8a, for the S25)
         uses: actions/upload-artifact@v4

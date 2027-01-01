@@ -1,7 +1,10 @@
 # SkorpioNet signing key
 
-`keystore.jks.enc` is the private signing key for the SkorpioNet builds of Termux and its plugins,
-encrypted with AES-256 (openssl, PBKDF2, 600000 iterations). It is useless without the passphrase,
-which lives only in the `SKORPIO_KEYSTORE_PASSPHRASE` Actions secret and in Paul's password manager.
+The private signing key for the SkorpioNet builds of Termux, its plugins and the AI Control app is **not in this repo**.
+This repo is public. The key is kept in two Actions secrets, `SKORPIO_KEY_B64` (the PKCS#12 file in base64) and
+`SKORPIO_KEY_PASS` (its passphrase), and on Paul's own devices.
 
 Every Termux app and plugin on the phone must be signed with this same key.
+
+The key used before 2027-01-01 was stored here encrypted (`keystore.jks.enc`, still in the history). It is retired: no
+installed app was ever signed with it, and nothing signed with it should be trusted.
