@@ -12,7 +12,10 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -24,6 +27,7 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ListView;
@@ -44,6 +48,7 @@ import com.termux.app.terminal.TermuxSessionsListViewController;
 import com.termux.app.terminal.io.TerminalToolbarViewPager;
 import com.termux.app.terminal.TermuxTerminalSessionClient;
 import com.termux.app.terminal.TermuxTerminalViewClient;
+import com.termux.app.terminal.WallpaperTheme;
 import com.termux.shared.terminal.io.extrakeys.ExtraKeysView;
 import com.termux.app.settings.properties.TermuxAppSharedProperties;
 import com.termux.shared.interact.TextInputDialogUtils;
@@ -763,76 +768,111 @@ public final class TermuxActivity extends Activity implements ServiceConnection 
 
 
 
-    /** Accent for latched CTRL/ALT keys and pressed keys on the rounded key bar. */
-    private static final int TOOLBAR_ACCENT_COLOR = 0xFF5A47E1;
-    private boolean mToolbarThemeSet = false;
-    private int mToolbarThemeBackground;
-    private int mToolbarThemeForeground;
+    /** Colors of the key bar and the drawer, {@code null} until the terminal's colors are known. */
+    private WallpaperTheme mWallpaperTheme;
+    /** How the drawer looked before it got the wallpaper colors, {@code null} if it doesn't have them. */
+    private Runnable mRestoreDrawer;
 
     /**
-     * Recolor the terminal toolbar (extra keys and text input) to match the terminal's current
-     * background and foreground colors, so a light colors.properties gets a light key bar and a
-     * dark one gets a dark key bar.
+     * Recolor the terminal toolbar (extra keys and text input) and the drawer to match the
+     * terminal's current background and foreground colors and the phone's wallpaper, so a light
+     * colors.properties gets light keys and a dark one gets dark keys.
      */
     public void updateTerminalToolbarTheme(int backgroundColor, int foregroundColor) {
-        if (mToolbarThemeSet && backgroundColor == mToolbarThemeBackground && foregroundColor == mToolbarThemeForeground)
-            return;
-        mToolbarThemeBackground = backgroundColor;
-        mToolbarThemeForeground = foregroundColor;
-        mToolbarThemeSet = true;
+        WallpaperTheme theme = WallpaperTheme.create(this, mProperties.getWallpaperColors(), backgroundColor, foregroundColor);
+        if (theme.equals(mWallpaperTheme)) return;
+        mWallpaperTheme = theme;
         applyTerminalToolbarTheme(true);
+        applyDrawerTheme();
     }
 
     /** The text color the toolbar's text input should use. */
     public int getTerminalToolbarTextColor() {
-        return mToolbarThemeSet ? (mToolbarThemeForeground | 0xFF000000) : 0xFFFFFFFF;
+        return mWallpaperTheme != null ? mWallpaperTheme.keyText : 0xFFFFFFFF;
+    }
+
+    /** The colors for the drawer, or {@code null} if it should look like the normal Termux drawer. */
+    @Nullable
+    public WallpaperTheme getDrawerTheme() {
+        return mWallpaperTheme != null && mWallpaperTheme.themedDrawer ? mWallpaperTheme : null;
     }
 
     private void applyTerminalToolbarTheme(boolean reloadKeys) {
-        if (!mToolbarThemeSet) return;
-        int bg = mToolbarThemeBackground | 0xFF000000;
-        int fg = mToolbarThemeForeground | 0xFF000000;
-        boolean light = relativeLuminance(bg) > 0.5;
-
-        int barColor, keyFillColor, keyStrokeColor;
-        if (light) {
-            barColor = blendColors(blendColors(bg, fg, 0.04f), TOOLBAR_ACCENT_COLOR, 0.04f);
-            keyFillColor = bg;
-            keyStrokeColor = blendColors(blendColors(bg, fg, 0.12f), TOOLBAR_ACCENT_COLOR, 0.08f);
-        } else {
-            barColor = blendColors(blendColors(bg, fg, 0.04f), TOOLBAR_ACCENT_COLOR, 0.06f);
-            keyFillColor = blendColors(blendColors(bg, fg, 0.09f), TOOLBAR_ACCENT_COLOR, 0.12f);
-            keyStrokeColor = blendColors(blendColors(bg, fg, 0.14f), TOOLBAR_ACCENT_COLOR, 0.15f);
-        }
-        int keyPressedColor = blendColors(keyFillColor, TOOLBAR_ACCENT_COLOR, 0.35f);
+        WallpaperTheme theme = mWallpaperTheme;
+        if (theme == null) return;
 
         ViewPager terminalToolbarViewPager = getTerminalToolbarViewPager();
         if (terminalToolbarViewPager != null) {
-            terminalToolbarViewPager.setBackgroundColor(barColor);
+            terminalToolbarViewPager.setBackgroundColor(theme.bar);
             EditText textInput = terminalToolbarViewPager.findViewById(R.id.terminal_toolbar_text_input);
-            if (textInput != null) textInput.setTextColor(fg);
+            if (textInput != null) textInput.setTextColor(theme.keyText);
         }
 
         if (mExtraKeysView != null) {
-            mExtraKeysView.setRoundedKeyTheme(barColor, keyFillColor, keyStrokeColor, keyPressedColor,
-                fg, 0xFFFFFFFF, TOOLBAR_ACCENT_COLOR);
+            mExtraKeysView.setRoundedKeyTheme(theme.bar, theme.keyFill, theme.keyStroke, theme.keyPressed,
+                theme.keyText, theme.keyActiveText, theme.keyActiveFill);
             if (reloadKeys && mProperties != null)
                 mExtraKeysView.reload(mProperties.getExtraKeysInfo());
         }
     }
 
-    private static int blendColors(int from, int to, float amount) {
-        int r = Math.round(((from >> 16) & 0xFF) * (1 - amount) + ((to >> 16) & 0xFF) * amount);
-        int g = Math.round(((from >> 8) & 0xFF) * (1 - amount) + ((to >> 8) & 0xFF) * amount);
-        int b = Math.round((from & 0xFF) * (1 - amount) + (to & 0xFF) * amount);
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    private void applyDrawerTheme() {
+        View drawer = findViewById(R.id.left_drawer);
+        ImageButton settingsButton = findViewById(R.id.settings_button);
+        ListView sessionsList = findViewById(R.id.terminal_sessions_list);
+        Button keyboardButton = findViewById(R.id.toggle_keyboard_button);
+        Button newSessionButton = findViewById(R.id.new_session_button);
+
+        WallpaperTheme theme = getDrawerTheme();
+        if (theme != null) {
+            if (mRestoreDrawer == null) {
+                Drawable drawerBackground = drawer.getBackground();
+                ColorFilter settingsColor = settingsButton.getColorFilter();
+                Drawable divider = sessionsList.getDivider();
+                int dividerHeight = sessionsList.getDividerHeight();
+                Runnable restoreKeyboardButton = saveDrawerButton(keyboardButton);
+                Runnable restoreNewSessionButton = saveDrawerButton(newSessionButton);
+                mRestoreDrawer = () -> {
+                    drawer.setBackground(drawerBackground);
+                    settingsButton.setColorFilter(settingsColor);
+                    sessionsList.setDivider(divider);
+                    sessionsList.setDividerHeight(dividerHeight);
+                    restoreKeyboardButton.run();
+                    restoreNewSessionButton.run();
+                };
+            }
+            drawer.setBackgroundColor(theme.drawerBackground);
+            settingsButton.setColorFilter(theme.drawerText);
+            sessionsList.setDivider(null);
+            styleDrawerButton(keyboardButton, theme, false);
+            styleDrawerButton(newSessionButton, theme, true);
+        } else if (mRestoreDrawer != null) {
+            mRestoreDrawer.run();
+            mRestoreDrawer = null;
+        }
+
+        if (mTermuxSessionListViewController != null)
+            termuxSessionListNotifyUpdated();
     }
 
-    private static double relativeLuminance(int color) {
-        double[] channels = {((color >> 16) & 0xFF) / 255.0, ((color >> 8) & 0xFF) / 255.0, (color & 0xFF) / 255.0};
-        for (int i = 0; i < 3; i++)
-            channels[i] = channels[i] <= 0.03928 ? channels[i] / 12.92 : Math.pow((channels[i] + 0.055) / 1.055, 2.4);
-        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    private static void styleDrawerButton(Button button, WallpaperTheme theme, boolean filled) {
+        button.setBackground(theme.newDrawerButtonBackground(button.getContext(), filled));
+        button.setPadding(0, 0, 0, 0);
+        button.setTextColor(filled ? theme.drawerOnAccent : theme.drawerAccent);
+        button.setAllCaps(false);
+    }
+
+    private static Runnable saveDrawerButton(Button button) {
+        Drawable background = button.getBackground();
+        ColorStateList textColors = button.getTextColors();
+        int left = button.getPaddingLeft(), top = button.getPaddingTop();
+        int right = button.getPaddingRight(), bottom = button.getPaddingBottom();
+        return () -> {
+            button.setBackground(background);
+            button.setPadding(left, top, right, bottom);
+            button.setTextColor(textColors);
+            button.setAllCaps(true);
+        };
     }
 
     public DrawerLayout getDrawer() {

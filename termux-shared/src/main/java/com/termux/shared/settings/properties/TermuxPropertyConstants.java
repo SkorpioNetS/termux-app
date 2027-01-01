@@ -324,6 +324,26 @@ public final class TermuxPropertyConstants {
 
 
 
+    /** Defines the key for whether the extra keys and the drawer use the phone's wallpaper colors (Android 12+) */
+    public static final String KEY_WALLPAPER_COLORS =  "wallpaper-colors"; // Default: "wallpaper-colors"
+
+    public static final String IVALUE_WALLPAPER_COLORS_OFF = "off";
+    public static final String IVALUE_WALLPAPER_COLORS_SUBTLE = "subtle";
+    public static final String IVALUE_WALLPAPER_COLORS_BOLD = "bold";
+    public static final String DEFAULT_IVALUE_WALLPAPER_COLORS = IVALUE_WALLPAPER_COLORS_BOLD;
+
+    /** Defines the bidirectional map for wallpaper colors values and their internal values */
+    public static final ImmutableBiMap<String, String> MAP_WALLPAPER_COLORS =
+        new ImmutableBiMap.Builder<String, String>()
+            .put(IVALUE_WALLPAPER_COLORS_OFF, IVALUE_WALLPAPER_COLORS_OFF)
+            .put(IVALUE_WALLPAPER_COLORS_SUBTLE, IVALUE_WALLPAPER_COLORS_SUBTLE)
+            .put(IVALUE_WALLPAPER_COLORS_BOLD, IVALUE_WALLPAPER_COLORS_BOLD)
+            .build();
+
+
+
+
+
     /** Defines the set for keys loaded by termux
      * Setting this to {@code null} will make {@link SharedProperties} throw an exception.
      * */
@@ -364,7 +384,8 @@ public final class TermuxPropertyConstants {
         KEY_EXTRA_KEYS,
         KEY_EXTRA_KEYS_STYLE,
         KEY_SOFT_KEYBOARD_TOGGLE_BEHAVIOUR,
-        KEY_VOLUME_KEYS_BEHAVIOUR
+        KEY_VOLUME_KEYS_BEHAVIOUR,
+        KEY_WALLPAPER_COLORS
         ));
 
     /** Defines the set for keys loaded by termux that have default boolean behaviour with false as default.

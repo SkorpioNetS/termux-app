@@ -57,10 +57,17 @@ public class TermuxSessionsListViewController extends ArrayAdapter<TermuxSession
 
         boolean isUsingBlackUI = mActivity.getProperties().isUsingBlackUI();
 
-        if (isUsingBlackUI) {
-            sessionTitleView.setBackground(
-                ContextCompat.getDrawable(mActivity, R.drawable.session_background_black_selected)
-            );
+        WallpaperTheme theme = mActivity.getDrawerTheme();
+
+        // Rows are reused, so the padding is always set too: a new background can change it.
+        int padding = WallpaperTheme.dp(mActivity, 6);
+        if (theme != null) {
+            sessionTitleView.setBackground(theme.newSessionRowBackground(mActivity));
+            sessionTitleView.setPadding(WallpaperTheme.dp(mActivity, 20), padding, WallpaperTheme.dp(mActivity, 16), padding);
+        } else {
+            sessionTitleView.setBackground(ContextCompat.getDrawable(mActivity,
+                isUsingBlackUI ? R.drawable.session_background_black_selected : R.drawable.session_background_selected));
+            sessionTitleView.setPadding(padding, padding, padding, padding);
         }
 
         String name = sessionAtRow.mSessionName;
@@ -85,8 +92,11 @@ public class TermuxSessionsListViewController extends ArrayAdapter<TermuxSession
             sessionTitleView.setPaintFlags(sessionTitleView.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
         }
         int defaultColor = isUsingBlackUI ? Color.WHITE : Color.BLACK;
-        int color = sessionRunning || sessionAtRow.getExitStatus() == 0 ? defaultColor : Color.RED;
-        sessionTitleView.setTextColor(color);
+        boolean failed = !sessionRunning && sessionAtRow.getExitStatus() != 0;
+        if (theme != null)
+            sessionTitleView.setTextColor(theme.newSessionRowTextColors(failed));
+        else
+            sessionTitleView.setTextColor(failed ? Color.RED : defaultColor);
         return sessionRowView;
     }
 
