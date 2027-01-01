@@ -255,6 +255,8 @@ public abstract class TermuxSharedProperties {
                 return (String) getSoftKeyboardToggleBehaviourInternalPropertyValueFromValue(value);
             case TermuxPropertyConstants.KEY_VOLUME_KEYS_BEHAVIOUR:
                 return (String) getVolumeKeysBehaviourInternalPropertyValueFromValue(value);
+            case TermuxPropertyConstants.KEY_WALLPAPER_COLORS:
+                return (String) getWallpaperColorsInternalPropertyValueFromValue(value);
 
             default:
                 // default false boolean behaviour
@@ -507,6 +509,16 @@ public abstract class TermuxSharedProperties {
         return (String) SharedProperties.getDefaultIfNotInMap(TermuxPropertyConstants.KEY_VOLUME_KEYS_BEHAVIOUR, TermuxPropertyConstants.MAP_VOLUME_KEYS_BEHAVIOUR, SharedProperties.toLowerCase(value), TermuxPropertyConstants.DEFAULT_IVALUE_VOLUME_KEYS_BEHAVIOUR, true, LOG_TAG);
     }
 
+    /**
+     * Returns the value itself if it is valid, otherwise returns {@link TermuxPropertyConstants#DEFAULT_IVALUE_WALLPAPER_COLORS}.
+     *
+     * @param value {@link String} value to convert.
+     * @return Returns the internal value for value.
+     */
+    public static String getWallpaperColorsInternalPropertyValueFromValue(String value) {
+        return (String) SharedProperties.getDefaultIfNotInMap(TermuxPropertyConstants.KEY_WALLPAPER_COLORS, TermuxPropertyConstants.MAP_WALLPAPER_COLORS, SharedProperties.toLowerCase(value), TermuxPropertyConstants.DEFAULT_IVALUE_WALLPAPER_COLORS, true, LOG_TAG);
+    }
+
 
 
 
@@ -537,6 +549,10 @@ public abstract class TermuxSharedProperties {
 
     public boolean isUsingBlackUI() {
         return (boolean) getInternalPropertyValue(TermuxPropertyConstants.KEY_USE_BLACK_UI, true);
+    }
+
+    public String getWallpaperColors() {
+        return (String) getInternalPropertyValue(TermuxPropertyConstants.KEY_WALLPAPER_COLORS, true);
     }
 
     public boolean isUsingCtrlSpaceWorkaround() {
