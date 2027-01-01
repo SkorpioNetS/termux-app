@@ -9,10 +9,17 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.drawable.GradientDrawable;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyPermanentlyInvalidatedException;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -32,8 +39,15 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
 import java.util.ArrayList;
 import java.util.List;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.spec.GCMParameterSpec;
+import org.json.JSONObject;
 
 /**
  * AI Control as an app: its own window for the dashboard that runs in Termux on this phone
@@ -158,6 +172,73 @@ public class MainActivity extends Activity {
             ui.post(() -> { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); });
         }
         @JavascriptInterface public void full(boolean on) { ui.post(() -> { full = on; refresh(); }); }
+        @JavascriptInterface public String finger() { return fingerState(); }
+        @JavascriptInterface public void save(String pass) { ui.post(() -> askFinger(pass)); }
+        @JavascriptInterface public void unlock() { ui.post(() -> askFinger(null)); }
+        @JavascriptInterface public void forget() { forgetPass(); }
+    }
+
+    /* ---------- fingerprint: keeps the SSH passphrase ----------
+       It's encrypted with a key that lives in Android's secure hardware and only works right after a
+       fingerprint, once per use. Adding a new fingerprint to the phone destroys that key. */
+    private static final String SLOT = "ssh-passphrase", AES = "AES/GCM/NoPadding";
+    private boolean prompting;
+
+    private String fingerState() {
+        BiometricManager m = getSystemService(BiometricManager.class);
+        if (m == null || m.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) != BiometricManager.BIOMETRIC_SUCCESS) return "off";
+        return prefs.contains("pass") ? "saved" : "new";
+    }
+    private void forgetPass() {
+        prefs.edit().remove("pass").remove("iv").commit();
+        try { KeyStore k = KeyStore.getInstance("AndroidKeyStore"); k.load(null); k.deleteEntry(SLOT); } catch (Exception e) { /* nothing was there */ }
+    }
+    private void tell(String what, String words) {
+        prompting = false;
+        if (main != null) main.evaluateJavascript("window.appFinger && appFinger(" + JSONObject.quote(what) + "," + JSONObject.quote(words) + ")", null);
+    }
+    /** With a passphrase: store it. Without: read the stored one and hand it to AI Control's page. */
+    private void askFinger(String pass) {
+        if (prompting) return;
+        prompting = true;
+        boolean save = pass != null;
+        Cipher c;
+        try {
+            c = Cipher.getInstance(AES);
+            if (save) {
+                forgetPass();
+                KeyGenerator g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+                g.init(new KeyGenParameterSpec.Builder(SLOT, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT).setKeySize(256)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setUserAuthenticationRequired(true).setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+                    .setInvalidatedByBiometricEnrollment(true).build());
+                c.init(Cipher.ENCRYPT_MODE, g.generateKey());
+            } else {
+                KeyStore k = KeyStore.getInstance("AndroidKeyStore");
+                k.load(null);
+                c.init(Cipher.DECRYPT_MODE, k.getKey(SLOT, null), new GCMParameterSpec(128, Base64.decode(prefs.getString("iv", ""), Base64.NO_WRAP)));
+            }
+        } catch (KeyPermanentlyInvalidatedException e) { forgetPass(); tell("changed", ""); return; }
+        catch (Exception e) { forgetPass(); tell("error", "The fingerprint storage didn't work (" + e.getClass().getSimpleName() + "). Set it up again"); return; }
+        new BiometricPrompt.Builder(this).setTitle(save ? "Lock the passphrase with your fingerprint" : "Unlock your SSH keys")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .setNegativeButton("Cancel", getMainExecutor(), (d, w) -> tell("cancelled", save ? "Your keys are unlocked, but the fingerprint wasn't set up" : ""))
+            .build().authenticate(new BiometricPrompt.CryptoObject(c), new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
+                    try {
+                        Cipher open = r.getCryptoObject().getCipher();
+                        if (save) {
+                            byte[] out = open.doFinal(pass.getBytes(StandardCharsets.UTF_8));
+                            prefs.edit().putString("pass", Base64.encodeToString(out, Base64.NO_WRAP)).putString("iv", Base64.encodeToString(open.getIV(), Base64.NO_WRAP)).commit();
+                            tell("saved", "");
+                        } else tell("pass", new String(open.doFinal(Base64.decode(prefs.getString("pass", ""), Base64.NO_WRAP)), StandardCharsets.UTF_8));
+                    } catch (GeneralSecurityException | RuntimeException e) { forgetPass(); tell("error", "The fingerprint storage didn't work. Set it up again"); }
+                }
+                @Override public void onAuthenticationError(int code, CharSequence words) {
+                    boolean quiet = code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED;
+                    tell("cancelled", save ? "Your keys are unlocked, but the fingerprint wasn't set up" : quiet ? "" : words.toString());
+                }
+            });
     }
 
     private void openMain(String url) {

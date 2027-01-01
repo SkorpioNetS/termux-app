@@ -21,5 +21,8 @@ jobs:
           export SKORPIO_KEYSTORE_FILE=$RUNNER_TEMP/skorpio.p12
           (umask 077; printf %s "$SKORPIO_KEY_B64" | base64 -d > "$SKORPIO_KEYSTORE_FILE"); unset SKORPIO_KEY_B64
           bash build.sh; rm -f "$SKORPIO_KEYSTORE_FILE"
+          AS=$(ls -d "$ANDROID_HOME"/build-tools/3* | sort -V | tail -1)/apksigner   # the right key, or nothing leaves this build
+          "$AS" verify --print-certs out/ai-control.apk | grep -q 'SHA-256 digest: 177780b476760081fd5519402a055bf3c2be248af859e4620ab64fffa6e5187e' || { echo "::error::Not signed with the SkorpioNet key"; exit 1; }
+          echo "Signed with the SkorpioNet key"; sha256sum out/ai-control.apk; echo "classes: $(unzip -p out/ai-control.apk classes.dex | sha256sum)"
       - uses: actions/upload-artifact@v4
         with: {name: ai-control, path: out/ai-control.apk}
