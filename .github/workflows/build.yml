@@ -1,0 +1,22 @@
+name: AI Control app
+on:
+  push:
+    branches: [ai-control-app]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Build and sign
+        env:
+          SKORPIO_KEYSTORE_PASSPHRASE: ${{ secrets.SKORPIO_KEYSTORE_PASSPHRASE }}
+        run: |
+          [ -n "$SKORPIO_KEYSTORE_PASSPHRASE" ] || { echo "::error::The SKORPIO_KEYSTORE_PASSPHRASE secret is missing"; exit 1; }
+          export SKORPIO_KEYSTORE_FILE=$RUNNER_TEMP/skorpio.jks
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in keystore.jks.enc -out "$SKORPIO_KEYSTORE_FILE" -pass env:SKORPIO_KEYSTORE_PASSPHRASE
+          bash build.sh; rm -f "$SKORPIO_KEYSTORE_FILE"
+      - uses: actions/upload-artifact@v4
+        with: {name: ai-control, path: out/ai-control.apk}
