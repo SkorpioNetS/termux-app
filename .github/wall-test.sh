@@ -7,8 +7,13 @@ pal(){ $A shell "settings put secure theme_customization_overlay_packages '{\"an
 open(){ $A shell am start -W -n $P/.app.TermuxActivity; sleep 4; }
 snap(){ $A exec-out screencap -p > $O/$1.png; }
 W=$($A shell wm size | grep -oE '[0-9]+x' | tr -d x); 
-drawer(){ $A shell input swipe 25 900 $((W*7/10)) 900 400; sleep 2; }
-props(){ $A shell "mkdir -p $H/.termux; printf '%s\n' \"extra-keys = [['ESC','CTRL','ALT','TAB','HOME','END','PGUP','PGDN'],['/','-','|','~','UP','DOWN','LEFT','RIGHT']]\" '$1' > $H/.termux/termux.properties; U=\$(stat -c %U /data/data/$P); chown -R \$U:\$U $H/.termux; restorecon -R $H/.termux"; }
+cat > /tmp/at.py <<'PY'
+import re,sys
+t=open('/tmp/u.xml').read(); m=re.search(sys.argv[1]+r'[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]',t); a=list(map(int,m.groups())); print((a[0]+a[2])//2,(a[1]+a[3])//2)
+PY
+at(){ $A shell uiautomator dump /sdcard/u.xml >/dev/null; $A pull /sdcard/u.xml /tmp/u.xml >/dev/null; python3 /tmp/at.py "$1"; }
+drawer(){ $A shell input tap $(at 'text="☰"'); sleep 2; at new_session_button || { echo "DRAWER DID NOT OPEN"; touch $O/FAILED; }; }
+props(){ $A shell "mkdir -p $H/.termux; printf '%s\n' \"extra-keys = [['ESC','CTRL','ALT','TAB','HOME','END','PGUP','PGDN'],['/','-','DRAWER','~','UP','DOWN','LEFT','RIGHT']]\" '$1' > $H/.termux/termux.properties; U=\$(stat -c %U /data/data/$P); chown -R \$U:\$U $H/.termux; restorecon -R $H/.termux"; }
 reload(){ $A shell am broadcast -a $P.app.reload_style -p $P; sleep 3; }
 ses(){ $A shell dumpsys activity services $P/.app.TermuxService | grep -c ServiceRecord; }
 $A shell cmd overlay enable com.android.internal.systemui.navbar.threebutton; sleep 4
